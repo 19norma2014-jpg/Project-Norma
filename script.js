@@ -133,6 +133,9 @@ let selectedFrameIndex = 0;
 let selectedLayerId = null;
 let selectedObjectId = null;
 let playbackTimer = null;
+let playbackFrameRequest = null;
+let tweenSegmentStartedAt = null;
+let tweenPlayback = false;
 let createdLayerCount = 0;
 let createdObjectCount = 0;
 
@@ -144,6 +147,7 @@ function openEditor(project) {
   $("#project-name").value = project.name;
   $("#editor-project-icon").textContent = project.type === "comic" ? "▤" : "▶";
   $("#asset-title").textContent = project.type === "comic" ? "Characters & props" : "Puppet presets";
+  $("#animation-mode-label").classList.toggle("hidden", project.type !== "animation");
   renderPresets(project.type);
   if (!Array.isArray(project.frames) || !project.frames.length) {
     project.frames = [defaultFrame()];
@@ -457,7 +461,14 @@ function setActiveTool(toolName) {
   $("#stage").dataset.tool = toolName;
 }
 
-$$(".tool").forEach(tool => tool.addEventListener("click", () => setActiveTool(tool.dataset.tool)));
+$$(".tool").forEach(tool => tool.addEventListener("click", () => {
+  if (tool.dataset.tool === "text") {
+    const text = window.prompt("Enter text for the text box:");
+    if (text?.trim()) addStageObject(text.trim(), "Text box", true);
+    return;
+  }
+  setActiveTool(tool.dataset.tool);
+}));
 
 function defaultFrame() {
   return { pose: { ...defaultPose }, expression: "happy", layerDrawings: {}, objects: [] };
@@ -520,7 +531,7 @@ function renderFrames() {
     button.className = `frame${index === selectedFrameIndex ? " active" : ""}`;
     button.type = "button";
     button.dataset.frameIndex = index;
-    button.setAttribute("aria-label", `Frame ${index + 1}`);
+    button.setAttribute("aria-label", `${currentProject.type === "animation" ? "Keyframe" : "Frame"} ${index + 1}`);
     button.innerHTML = `<span>${index + 1}</span><i></i>`;
     strip.appendChild(button);
   });
@@ -552,6 +563,59 @@ function loadFrame(index, saveCurrent = true) {
 function selectFrame(index) {
   if (!currentProject || index < 0 || index >= currentProject.frames.length) return;
   loadFrame(index);
+}
+
+function interpolatePosePath(fromPath, toPath, progress) {
+  const pathPattern = /^M\s*(-?[\d.]+)\s+(-?[\d.]+)\s+L\s*(-?[\d.]+)\s+(-?[\d.]+)$/;
+  const from = fromPath.match(pathPattern);
+  const to = toPath.match(pathPattern);
+  if (!from || !to) return progress < 0.5 ? fromPath : toPath;
+  const coordinates = from.slice(1).map((value, index) =>
+    Number(value) + (Number(to[index + 1]) - Number(value)) * progress
+  );
+  return `M${coordinates[0]} ${coordinates[1]} L${coordinates[2]} ${coordinates[3]}`;
+}
+
+function renderTweenProgress(nextIndex, progress) {
+  const fromFrame = currentProject.frames[selectedFrameIndex];
+  const toFrame = currentProject.frames[nextIndex];
+  const pose = {};
+  Object.keys(defaultPose).forEach(limb => {
+    pose[limb] = interpolatePosePath(
+      fromFrame.pose?.[limb] || defaultPose[limb],
+      toFrame.pose?.[limb] || defaultPose[limb],
+      progress
+    );
+  });
+  applyPose(pose);
+  applyExpression(progress < 0.5 ? fromFrame.expression : toFrame.expression);
+
+  const destinationObjects = new Map((toFrame.objects || []).map(object => [object.id, object]));
+  (fromFrame.objects || []).forEach(object => {
+    const destination = destinationObjects.get(object.id);
+    if (!destination) return;
+    const element = $(`.stage-object[data-object-id="${object.id}"]`);
+    if (!element) return;
+    applyStageObjectStyle(element, {
+      x: object.x + (destination.x - object.x) * progress,
+      y: object.y + (destination.y - object.y) * progress,
+      size: object.size + (destination.size - object.size) * progress,
+      rotation: object.rotation + (destination.rotation - object.rotation) * progress
+    });
+  });
+}
+
+function playTween(timestamp) {
+  if (!playing || !currentProject || currentProject.type !== "animation") return;
+  if (tweenSegmentStartedAt === null) tweenSegmentStartedAt = timestamp;
+  const nextIndex = (selectedFrameIndex + 1) % currentProject.frames.length;
+  const progress = Math.min(1, (timestamp - tweenSegmentStartedAt) / 700);
+  renderTweenProgress(nextIndex, progress);
+  if (progress === 1) {
+    loadFrame(nextIndex, false);
+    tweenSegmentStartedAt = timestamp;
+  }
+  playbackFrameRequest = requestAnimationFrame(playTween);
 }
 
 function getCurrentFrameObjects() {
@@ -601,12 +665,13 @@ function renderFrameObjects(objects) {
     if (!wrapper) return;
     const element = document.createElement("button");
     element.type = "button";
-    element.className = `stage-object${object.id === selectedObjectId ? " selected" : ""}`;
+    element.className = `stage-object${object.type === "text" ? " text-object" : ""}${object.id === selectedObjectId ? " selected" : ""}`;
     element.dataset.objectId = object.id;
     element.setAttribute("aria-label", `Move ${object.label || object.symbol}`);
-    element.textContent = object.symbol;
+    element.textContent = object.type === "text" ? object.text : object.symbol;
     applyStageObjectStyle(element, object);
     wrapper.appendChild(element);
+    const getLiveObject = () => getCurrentFrameObjects().find(item => item.id === element.dataset.objectId);
     element.addEventListener("pointerdown", event => {
       if (activeTool !== "select") return;
       event.preventDefault();
@@ -618,17 +683,32 @@ function renderFrameObjects(objects) {
     });
     element.addEventListener("pointermove", event => {
       if (!element.hasPointerCapture(event.pointerId)) return;
+      const liveObject = getLiveObject();
+      if (!liveObject) return;
       const bounds = wrapper.getBoundingClientRect();
-      object.x = Math.max(0, Math.min(100, (event.clientX - bounds.left) / bounds.width * 100));
-      object.y = Math.max(0, Math.min(100, (event.clientY - bounds.top) / bounds.height * 100));
-      applyStageObjectStyle(element, object);
+      liveObject.x = Math.max(0, Math.min(100, (event.clientX - bounds.left) / bounds.width * 100));
+      liveObject.y = Math.max(0, Math.min(100, (event.clientY - bounds.top) / bounds.height * 100));
+      applyStageObjectStyle(element, liveObject);
     });
     element.addEventListener("pointerup", () => saveCurrentFrame());
     element.addEventListener("pointercancel", () => saveCurrentFrame());
+    if (object.type === "text") {
+      element.addEventListener("dblclick", event => {
+        event.preventDefault();
+        const liveObject = getLiveObject();
+        if (!liveObject) return;
+        const text = window.prompt("Edit text box:", liveObject.text);
+        if (!text?.trim()) return;
+        liveObject.text = text.trim();
+        liveObject.label = "Text box";
+        element.textContent = liveObject.text;
+        saveCurrentFrame();
+      });
+    }
   });
 }
 
-function addStageObject(symbol, label = symbol) {
+function addStageObject(symbol, label = symbol, isText = false) {
   if (!currentProject) return;
   let layer = currentProject.layers.find(item => item.id === selectedLayerId && item.visible);
   if (!layer) layer = currentProject.layers.find(item => item.visible);
@@ -637,7 +717,7 @@ function addStageObject(symbol, label = symbol) {
   if (selectedLayerId !== layer.id) selectLayer(layer.id);
   const object = {
     id: `object-${Date.now()}-${++createdObjectCount}`,
-    symbol,
+    ...(isText ? { type: "text", text: symbol } : { symbol }),
     label,
     layerId: layer.id,
     x: symbol === "💬" ? 72 : 50,
@@ -835,6 +915,11 @@ function stopPlayback() {
   playing = false;
   if (playbackTimer) clearInterval(playbackTimer);
   playbackTimer = null;
+  if (playbackFrameRequest !== null) cancelAnimationFrame(playbackFrameRequest);
+  playbackFrameRequest = null;
+  if (tweenPlayback && currentProject?.type === "animation") loadFrame(selectedFrameIndex, false);
+  tweenPlayback = false;
+  tweenSegmentStartedAt = null;
   $("#play-animation").textContent = "▶";
 }
 
@@ -846,9 +931,15 @@ $("#play-animation").addEventListener("click", () => {
   if (!currentProject || currentProject.frames.length < 2) return;
   playing = true;
   $("#play-animation").textContent = "❚❚";
-  playbackTimer = setInterval(() => {
-    selectFrame((selectedFrameIndex + 1) % currentProject.frames.length);
-  }, 450);
+  if (currentProject.type === "animation") {
+    saveCurrentFrame();
+    tweenPlayback = true;
+    playbackFrameRequest = requestAnimationFrame(playTween);
+  } else {
+    playbackTimer = setInterval(() => {
+      selectFrame((selectedFrameIndex + 1) % currentProject.frames.length);
+    }, 450);
+  }
 });
 $("#stop-animation").addEventListener("click", stopPlayback);
 

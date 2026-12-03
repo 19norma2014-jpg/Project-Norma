@@ -197,12 +197,14 @@ button { cursor: pointer; }
 .timeline { display: grid; grid-template-columns: 150px 1fr; align-items: center; background: white; border-top: 1px solid var(--line); padding: 10px 14px; }
 .timeline-controls { display: flex; gap: 5px; }
 .timeline-controls button { width: 38px; height: 38px; border: 0; border-radius: 7px; background: #f5f3f8; }
+.animation-mode-label { align-self: center; color: var(--purple); font-size: 9px; font-weight: 800; letter-spacing: .04em; }
 .frame-strip { display: flex; gap: 8px; overflow-x: auto; }
 .frame, .add-frame { flex: 0 0 70px; width: 70px; height: 68px; border: 1px solid var(--line); border-radius: 8px; background: white; padding: 5px; }
 .frame.active { border: 2px solid var(--purple); }
 .frame span { display: block; font-size: 10px; text-align: left; }
 .frame i { display: block; width: 100%; height: 40px; margin-top: 3px; background: linear-gradient(135deg, #eeeafd 50%, #fff 50%); border-radius: 4px; }
 .add-frame { color: var(--purple); font-size: 20px; }
+.stage-object.text-object { min-width: 72px; max-width: 220px; min-height: 36px; border: 1px solid #dedbe7; border-radius: 6px; padding: 8px 10px; background: white; color: var(--ink); font: 600 16px/1.3 "DM Sans", sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 980px) {
   .auth-screen { grid-template-columns: 52% 48%; }
