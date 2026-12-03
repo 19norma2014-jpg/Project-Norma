@@ -166,7 +166,11 @@ button { cursor: pointer; }
 .stage[data-tool="brush"] .stage-layer[data-selected="true"] .layer-canvas,
 .stage[data-tool="eraser"] .stage-layer[data-selected="true"] .layer-canvas { pointer-events: auto; }
 .puppet { position: absolute; left: 50%; bottom: 0; width: 54%; height: 82%; transform: translateX(-50%); overflow: visible; pointer-events: none; touch-action: none; }
-.stage[data-tool="select"] .puppet-layer[data-selected="true"] .puppet { pointer-events: auto; }
+.stage[data-tool="select"] .puppet-layer .puppet { pointer-events: auto; }
+.puppet .woman-hair, .puppet .woman-skirt { display: none; }
+.puppet[data-character="woman"] .woman-hair, .puppet[data-character="woman"] .woman-skirt { display: block; }
+.torso { cursor: move; }
+.torso:active { cursor: grabbing; }
 .stage-object { position: absolute; left: var(--object-x); top: var(--object-y); z-index: 1; border: 0; border-radius: 12px; padding: 4px; background: transparent; color: inherit; font-size: 42px; line-height: 1.15; user-select: none; touch-action: none; pointer-events: none; transform: translate(-50%, -50%) rotate(var(--object-rotation)) scale(var(--object-size)); transform-origin: center; cursor: grab; }
 .stage[data-tool="select"] .stage-object { pointer-events: auto; }
 .stage-object:active { cursor: grabbing; }

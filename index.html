@@ -149,14 +149,17 @@
           <div id="stage" class="stage">
             <div id="stage-layers"></div>
             <template id="puppet-template">
-              <svg id="puppet" class="puppet" viewBox="0 0 380 440" aria-label="Editable puppet">
-              <g id="puppet-art">
+              <svg class="puppet" viewBox="0 0 380 440" aria-label="Editable stick figure">
+              <g class="puppet-art">
                 <circle cx="190" cy="90" r="48" fill="#ffd7b5" stroke="#25212f" stroke-width="6"/>
                 <path d="M148 72 Q190 25 232 72 Q228 44 190 38 Q154 44 148 72" fill="#5b43d6" stroke="#25212f" stroke-width="6"/>
-                <circle id="left-eye" cx="174" cy="88" r="5" fill="#25212f"/>
-                <circle id="right-eye" cx="206" cy="88" r="5" fill="#25212f"/>
-                <path id="mouth" d="M176 112 Q190 124 204 112" fill="none" stroke="#25212f" stroke-width="5" stroke-linecap="round"/>
-                <path d="M190 138 L190 260" stroke="#25212f" stroke-width="16" stroke-linecap="round"/>
+                <path class="woman-hair" d="M150 73 Q145 35 190 34 Q235 35 230 75 L224 128 L212 118 L216 72 Q190 55 164 72 L158 120 L148 113 Z" fill="#5b43d6" stroke="#25212f" stroke-width="5"/>
+                <circle data-face-part="left-eye" cx="174" cy="88" r="5" fill="#25212f"/>
+                <circle data-face-part="right-eye" cx="206" cy="88" r="5" fill="#25212f"/>
+                <path data-face-part="mouth" d="M176 112 Q190 124 204 112" fill="none" stroke="#25212f" stroke-width="5" stroke-linecap="round"/>
+                <path d="M190 138 L190 260" stroke="#25212f" stroke-width="16" stroke-linecap="round" pointer-events="none"/>
+                <path class="woman-skirt" d="M174 190 L206 190 L224 248 L156 248 Z" fill="#e86aa6" stroke="#25212f" stroke-width="6" stroke-linejoin="round"/>
+                <path class="torso" d="M190 138 L190 260" stroke="transparent" stroke-width="36" stroke-linecap="round" pointer-events="stroke"/>
                 <path d="M190 155 L110 215" stroke="#25212f" stroke-width="18" stroke-linecap="round" class="limb" data-limb="left-arm"/>
                 <path d="M190 155 L270 215" stroke="#25212f" stroke-width="18" stroke-linecap="round" class="limb" data-limb="right-arm"/>
                 <circle cx="190" cy="155" r="18" fill="#ffcc47" stroke="#25212f" stroke-width="6"/>

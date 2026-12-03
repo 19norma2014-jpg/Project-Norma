@@ -168,7 +168,7 @@ function openEditor(project) {
 }
 
 function renderPresets(type) {
-  const presets = type === "comic"
+  const presets = (type === "comic"
     ? [
         { icon: "●︵●", label: "Neutral face", expression: "neutral" },
         { icon: "◕‿◕", label: "Happy face", expression: "happy" },
@@ -184,15 +184,20 @@ function renderPresets(type) {
         { icon: "😠", label: "Angry", expression: "angry" },
         { icon: "💬", label: "Speech bubble", kind: "object" },
         { icon: "⚡", label: "Lightning", kind: "object" }
-      ];
+      ]).concat([
+        { icon: "🧍", label: "Add stickman", kind: "puppet", character: "man" },
+        { icon: "👩", label: "Add stickwoman", kind: "puppet", character: "woman" }
+      ]);
   $("#preset-grid").innerHTML = presets.map((preset, index) =>
     `<button class="preset" type="button" title="${preset.label}" aria-label="${preset.label}" data-preset-index="${index}" data-expression="${preset.expression || ""}">${preset.icon}</button>`
   ).join("");
   $$(".preset", $("#preset-grid")).forEach((button, index) => {
     button.addEventListener("click", () => {
       if (presets[index].expression) {
-        applyExpression(presets[index].expression);
+        applyExpression(presets[index].expression, getPreferredPuppetId(), true);
         saveCurrentFrame();
+      } else if (presets[index].kind === "puppet") {
+        addPuppetLayer(presets[index].character);
       } else {
         addStageObject(presets[index].icon, presets[index].label);
       }
@@ -235,11 +240,12 @@ const defaultPose = {
   "left-leg": "M190 260 L130 350",
   "right-leg": "M190 260 L250 350"
 };
+const defaultPuppetState = { pose: { ...defaultPose }, expression: "happy", x: 50, y: 59 };
 
 function ensureProjectLayers(project) {
   let changed = false;
   if (!Array.isArray(project.layers) || !project.layers.length) {
-    const puppet = { id: "puppet", name: "Puppet", type: "puppet", visible: true, opacity: 100, size: 100 };
+    const puppet = { id: "puppet", name: "Puppet", type: "puppet", character: "man", visible: true, opacity: 100, size: 100 };
     const drawing = { id: "drawing", name: "Drawing", type: "drawing", visible: true, opacity: 100, size: 100 };
     const background = { id: "background", name: "Background", type: "drawing", visible: true, opacity: 100, size: 100 };
     project.layers = project.type === "comic" ? [drawing, puppet, background] : [puppet, drawing, background];
@@ -252,11 +258,30 @@ function ensureProjectLayers(project) {
         visible: true,
         opacity: 100,
         size: 100,
+        ...(layer.type === "puppet" ? { character: "man" } : {}),
         ...layer
       };
     });
   }
   project.frames.forEach(frame => {
+    const puppetLayers = project.layers.filter(layer => layer.type === "puppet");
+    const originalPuppet = puppetLayers.find(layer => layer.id === "puppet") || puppetLayers[0];
+    if (!frame.puppets || typeof frame.puppets !== "object" || Array.isArray(frame.puppets)) {
+      frame.puppets = {};
+      if (originalPuppet) {
+        frame.puppets[originalPuppet.id] = {
+          ...defaultPuppetState,
+          pose: { ...(frame.pose || defaultPose) },
+          expression: frame.expression || "happy"
+        };
+      }
+      changed = true;
+    }
+    puppetLayers.forEach(layer => {
+      if (frame.puppets[layer.id]) return;
+      frame.puppets[layer.id] = { ...defaultPuppetState, pose: { ...defaultPose } };
+      changed = true;
+    });
     if (!frame.layerDrawings) {
       frame.layerDrawings = {};
       if (frame.drawing) frame.layerDrawings.drawing = frame.drawing;
@@ -268,6 +293,58 @@ function ensureProjectLayers(project) {
     }
   });
   if (changed) persistProjects();
+}
+
+function getCurrentFramePuppets() {
+  const frame = currentProject?.frames?.[selectedFrameIndex];
+  if (!frame) return {};
+  frame.puppets ||= {};
+  return frame.puppets;
+}
+
+function addPuppetLayer(character) {
+  if (!currentProject) return;
+  stopPlayback();
+  const existingPuppets = currentProject.layers.filter(layer => layer.type === "puppet");
+  const puppetCount = existingPuppets.length + 1;
+  const sameCharacterCount = existingPuppets.filter(layer => layer.id !== "puppet" && layer.character === character).length;
+  const label = character === "woman" ? "Stickwoman" : "Stickman";
+  const layer = {
+    id: `puppet-${Date.now()}-${++createdLayerCount}`,
+    name: sameCharacterCount ? `${label} ${sameCharacterCount + 1}` : label,
+    type: "puppet",
+    character,
+    visible: true,
+    opacity: 100,
+    size: puppetCount === 2 ? 70 : Math.max(40, Math.round((100 / Math.sqrt(puppetCount)) / 5) * 5)
+  };
+  currentProject.layers.unshift(layer);
+
+  currentProject.frames.forEach(frame => {
+    const puppets = frame.puppets ||= {};
+    if (puppetCount === 2) {
+      const original = existingPuppets[0];
+      original.size = 70;
+      puppets[original.id] ||= { ...defaultPuppetState, pose: { ...defaultPose } };
+      puppets[original.id].x = 12;
+      puppets[original.id].y = 59;
+    }
+    const positions = { 2: 88, 3: 50, 4: 36, 5: 64 };
+    puppets[layer.id] = {
+      pose: { ...defaultPose },
+      expression: "happy",
+      x: positions[puppetCount] ?? (puppetCount % 2 ? 20 : 80),
+      y: 59
+    };
+  });
+
+  selectedLayerId = layer.id;
+  selectedObjectId = null;
+  setActiveTool("select");
+  persistProjects();
+  renderStageLayers();
+  renderLayerList();
+  loadFrame(selectedFrameIndex, false);
 }
 
 function renderStageLayers() {
@@ -282,9 +359,13 @@ function renderStageLayers() {
     wrapper.dataset.layerType = layer.type;
     wrapper.dataset.selected = String(layer.id === selectedLayerId);
     wrapper.style.zIndex = String(currentProject.layers.length - index);
+    let puppet = null;
 
     if (layer.type === "puppet") {
-      const puppet = puppetTemplate.content.firstElementChild.cloneNode(true);
+      puppet = puppetTemplate.content.firstElementChild.cloneNode(true);
+      puppet.dataset.puppetId = layer.id;
+      puppet.dataset.character = layer.character || "man";
+      puppet.setAttribute("aria-label", `Editable ${layer.character === "woman" ? "stickwoman" : "stickman"}`);
       wrapper.appendChild(puppet);
       attachPuppetInteractions(puppet);
     } else {
@@ -298,6 +379,10 @@ function renderStageLayers() {
 
     stageLayers.appendChild(wrapper);
     applyLayerProperties(layer);
+    if (layer.type === "puppet") {
+      const state = getCurrentFramePuppets()[layer.id] || defaultPuppetState;
+      applyPuppetState(puppet, state);
+    }
   });
   $("#stage").dataset.activeLayer = selectedLayerId || "";
 }
@@ -348,6 +433,7 @@ function selectLayer(layerId) {
   redoStack = [];
   currentProject.layers.forEach(applyLayerProperties);
   renderLayerList();
+  updateExpressionPresetState();
 }
 
 function reorderLayers(draggedId, targetId, placeAfter) {
@@ -474,17 +560,60 @@ function defaultFrame() {
   return { pose: { ...defaultPose }, expression: "happy", layerDrawings: {}, objects: [] };
 }
 
+function getPuppetSvg(puppetId = getPreferredPuppetId()) {
+  if (!puppetId) return null;
+  return $(`.puppet-layer[data-layer-id="${puppetId}"] .puppet`);
+}
+
+function getPreferredPuppetId() {
+  const selectedLayer = currentProject?.layers.find(layer => layer.id === selectedLayerId);
+  if (selectedLayer?.type === "puppet") return selectedLayer.id;
+  return currentProject?.layers.find(layer => layer.id === "puppet")?.id
+    || currentProject?.layers.find(layer => layer.type === "puppet")?.id
+    || null;
+}
+
+function applyPuppetPosition(svg, state) {
+  svg.dataset.x = String(state.x ?? 50);
+  svg.dataset.y = String(state.y ?? 59);
+  svg.style.left = `${svg.dataset.x}%`;
+  svg.style.top = `${svg.dataset.y}%`;
+  svg.style.bottom = "auto";
+  svg.style.transform = "translate(-50%, -50%)";
+}
+
+function applyPuppetState(svg, state) {
+  if (!svg) return;
+  applyPose(state.pose, svg);
+  applyExpression(state.expression, svg.dataset.puppetId);
+  applyPuppetPosition(svg, state);
+}
+
 function captureFrame() {
-  const pose = {};
-  $$(".limb").forEach(limb => { pose[limb.dataset.limb] = limb.getAttribute("d"); });
+  const puppets = {};
+  currentProject.layers.filter(layer => layer.type === "puppet").forEach(layer => {
+    const svg = getPuppetSvg(layer.id);
+    if (!svg) return;
+    const oldState = getCurrentFramePuppets()[layer.id] || defaultPuppetState;
+    const pose = {};
+    $$(".limb", svg).forEach(limb => { pose[limb.dataset.limb] = limb.getAttribute("d"); });
+    puppets[layer.id] = {
+      pose,
+      expression: svg.dataset.expression || oldState.expression || "happy",
+      x: Number(svg.dataset.x ?? oldState.x ?? 50),
+      y: Number(svg.dataset.y ?? oldState.y ?? 59)
+    };
+  });
   const layerDrawings = {};
   layerCanvases.forEach((canvas, layerId) => {
     layerDrawings[layerId] = canvas.toDataURL();
   });
   const objects = currentProject?.frames?.[selectedFrameIndex]?.objects || [];
+  const originalPuppet = puppets.puppet || Object.values(puppets)[0] || defaultPuppetState;
   return {
-    pose,
-    expression: $("#puppet").dataset.expression || "happy",
+    pose: originalPuppet.pose,
+    expression: originalPuppet.expression,
+    puppets,
     layerDrawings,
     objects: JSON.parse(JSON.stringify(objects))
   };
@@ -496,8 +625,9 @@ function saveCurrentFrame() {
   persistProjects();
 }
 
-function applyPose(pose = {}) {
-  $$(".limb").forEach(limb => {
+function applyPose(pose = {}, svg = getPuppetSvg()) {
+  if (!svg) return;
+  $$(".limb", svg).forEach(limb => {
     const path = pose[limb.dataset.limb] || defaultPose[limb.dataset.limb];
     limb.setAttribute("d", path);
   });
@@ -511,15 +641,22 @@ const expressions = {
   angry: { eyeRadius: 4, mouth: "M176 120 Q190 106 204 120", mouthWidth: 6 }
 };
 
-function applyExpression(name = "happy") {
+function applyExpression(name = "happy", puppetId = getPreferredPuppetId(), updatePresetButtons = false) {
+  const svg = getPuppetSvg(puppetId);
+  if (!svg) return;
   const expression = expressions[name] || expressions.happy;
-  $("#puppet").dataset.expression = name;
-  $("#left-eye").setAttribute("r", expression.eyeRadius);
-  $("#right-eye").setAttribute("r", expression.eyeRadius);
-  $("#mouth").setAttribute("d", expression.mouth);
-  $("#mouth").setAttribute("stroke-width", expression.mouthWidth);
+  svg.dataset.expression = name;
+  $('[data-face-part="left-eye"]', svg).setAttribute("r", expression.eyeRadius);
+  $('[data-face-part="right-eye"]', svg).setAttribute("r", expression.eyeRadius);
+  $('[data-face-part="mouth"]', svg).setAttribute("d", expression.mouth);
+  $('[data-face-part="mouth"]', svg).setAttribute("stroke-width", expression.mouthWidth);
+  if (updatePresetButtons) updateExpressionPresetState(name);
+}
+
+function updateExpressionPresetState(name) {
+  const activeExpression = name || getCurrentFramePuppets()[getPreferredPuppetId()]?.expression || "happy";
   $$(".preset[data-expression]").forEach(button => {
-    button.classList.toggle("active", button.dataset.expression === name);
+    button.classList.toggle("active", button.dataset.expression === activeExpression);
   });
 }
 
@@ -552,8 +689,16 @@ function loadFrame(index, saveCurrent = true) {
   undoStack = [];
   redoStack = [];
   const frame = currentProject.frames[index];
-  applyPose(frame.pose);
-  applyExpression(frame.expression);
+  currentProject.layers.filter(layer => layer.type === "puppet").forEach(layer => {
+    const svg = getPuppetSvg(layer.id);
+    const state = frame.puppets?.[layer.id] || {
+      ...defaultPuppetState,
+      pose: frame.pose || defaultPose,
+      expression: frame.expression || "happy"
+    };
+    applyPuppetState(svg, state);
+  });
+  updateExpressionPresetState();
   restoreFrameDrawings(frame.layerDrawings || { drawing: frame.drawing });
   renderFrameObjects(frame.objects || []);
   renderFrames();
@@ -579,16 +724,26 @@ function interpolatePosePath(fromPath, toPath, progress) {
 function renderTweenProgress(nextIndex, progress) {
   const fromFrame = currentProject.frames[selectedFrameIndex];
   const toFrame = currentProject.frames[nextIndex];
-  const pose = {};
-  Object.keys(defaultPose).forEach(limb => {
-    pose[limb] = interpolatePosePath(
-      fromFrame.pose?.[limb] || defaultPose[limb],
-      toFrame.pose?.[limb] || defaultPose[limb],
-      progress
-    );
+  currentProject.layers.filter(layer => layer.type === "puppet").forEach(layer => {
+    const from = fromFrame.puppets?.[layer.id] || defaultPuppetState;
+    const to = toFrame.puppets?.[layer.id] || defaultPuppetState;
+    const svg = getPuppetSvg(layer.id);
+    if (!svg) return;
+    const pose = {};
+    Object.keys(defaultPose).forEach(limb => {
+      pose[limb] = interpolatePosePath(
+        from.pose?.[limb] || defaultPose[limb],
+        to.pose?.[limb] || defaultPose[limb],
+        progress
+      );
+    });
+    applyPose(pose, svg);
+    applyExpression(progress < 0.5 ? from.expression : to.expression, layer.id);
+    applyPuppetPosition(svg, {
+      x: from.x + (to.x - from.x) * progress,
+      y: from.y + (to.y - from.y) * progress
+    });
   });
-  applyPose(pose);
-  applyExpression(progress < 0.5 ? fromFrame.expression : toFrame.expression);
 
   const destinationObjects = new Map((toFrame.objects || []).map(object => [object.id, object]));
   (fromFrame.objects || []).forEach(object => {
@@ -856,9 +1011,39 @@ function restoreFrameDrawings(drawings = {}) {
 }
 
 function attachPuppetInteractions(svg) {
+  const puppetId = svg.dataset.puppetId;
+  const torso = $(".torso", svg);
+  let torsoDragStart = null;
+  torso.addEventListener("pointerdown", event => {
+    if (activeTool !== "select") return;
+    if (selectedLayerId !== puppetId) selectLayer(puppetId);
+    const state = getCurrentFramePuppets()[puppetId];
+    if (!state) return;
+    torsoDragStart = { clientX: event.clientX, clientY: event.clientY, x: state.x, y: state.y };
+    torso.setPointerCapture(event.pointerId);
+  });
+  torso.addEventListener("pointermove", event => {
+    if (!torsoDragStart || !torso.hasPointerCapture(event.pointerId)) return;
+    const state = getCurrentFramePuppets()[puppetId];
+    const layer = currentProject.layers.find(item => item.id === puppetId);
+    const bounds = $("#stage").getBoundingClientRect();
+    const layerScale = (layer?.size || 100) / 100;
+    state.x = Math.max(0, Math.min(100, torsoDragStart.x + (event.clientX - torsoDragStart.clientX) / bounds.width * 100 / layerScale));
+    state.y = Math.max(0, Math.min(100, torsoDragStart.y + (event.clientY - torsoDragStart.clientY) / bounds.height * 100 / layerScale));
+    applyPuppetPosition(svg, state);
+  });
+  const finishTorsoDrag = () => {
+    if (!torsoDragStart) return;
+    torsoDragStart = null;
+    saveCurrentFrame();
+  };
+  torso.addEventListener("pointerup", finishTorsoDrag);
+  torso.addEventListener("pointercancel", finishTorsoDrag);
+
   $$(".limb", svg).forEach(limb => {
     limb.addEventListener("pointerdown", event => {
-      if (activeTool !== "select" || selectedLayerId !== "puppet") return;
+      if (activeTool !== "select") return;
+      if (selectedLayerId !== puppetId) selectLayer(puppetId);
       limb.setPointerCapture(event.pointerId);
     });
     limb.addEventListener("pointermove", event => {
