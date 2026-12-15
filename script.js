@@ -20,6 +20,43 @@ const authKicker = $("#auth-kicker");
 const authSubmit = $("#auth-submit");
 let isSignup = false;
 
+const SUPABASE_URL = "https://sbnruxyqhazkowtjoowo.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_e3z4yeCLUjLoMmeF4Qzezg_1EnimWNa";
+
+async function supabaseRequest(path, options = {}) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...options,
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      "Content-Type": "application/json",
+      ...options.headers
+    }
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(body || `Supabase request failed (${response.status})`);
+  }
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+async function saveDisplayName(username, displayName) {
+  await supabaseRequest("profiles", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify([{ username, display_name: displayName }])
+  });
+}
+
+async function loadDisplayName(username) {
+  const rows = await supabaseRequest(
+    `profiles?username=eq.${encodeURIComponent(username)}&select=display_name&limit=1`
+  );
+  return rows?.[0]?.display_name || username;
+}
+
 function setAuthenticated(username) {
   localStorage.setItem("toonforge-user", username);
   $("#welcome-name").textContent = username;
@@ -35,15 +72,35 @@ authToggle.addEventListener("click", () => {
   authKicker.textContent = isSignup ? "JOIN TOONFORGE" : "WELCOME BACK";
   authSubmit.innerHTML = isSignup ? "Sign up <span>→</span>" : "Log in <span>→</span>";
   authToggle.textContent = isSignup ? "Already have an account? Log in" : "Create an account";
+  $("#display-name-field").classList.toggle("hidden", !isSignup);
+  $("#display-name").required = isSignup;
   $("#password").autocomplete = isSignup ? "new-password" : "current-password";
 });
 
-authForm.addEventListener("submit", (event) => {
+authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const username = $("#username").value.trim();
   const password = $("#password").value;
   if (!username || !password) return;
-  setAuthenticated(username);
+
+  authSubmit.disabled = true;
+  try {
+    let displayName = username;
+    if (isSignup) {
+      displayName = $("#display-name").value.trim();
+      if (!displayName) return;
+      await saveDisplayName(username, displayName);
+      localStorage.setItem("toonforge-display-name", displayName);
+    } else {
+      displayName = await loadDisplayName(username);
+    }
+    setAuthenticated(displayName);
+  } catch (error) {
+    console.error("Could not save or load the user's name.", error);
+    alert("Could not reach Supabase. Check the profiles table setup and try again.");
+  } finally {
+    authSubmit.disabled = false;
+  }
 });
 
 $("#logout-button").addEventListener("click", () => {
