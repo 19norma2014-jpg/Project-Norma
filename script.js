@@ -57,6 +57,54 @@ async function loadDisplayName(username) {
   return rows?.[0]?.display_name || username;
 }
 
+async function loadAllProfiles() {
+  const usersGrid = $("#users-grid");
+  const usersCount = $("#users-count");
+  const refreshButton = $("#refresh-users-button");
+  refreshButton.classList.add("loading");
+  refreshButton.disabled = true;
+
+  try {
+    const profiles = await supabaseRequest(
+      "profiles?select=username,display_name,created_at&order=created_at.desc"
+    );
+    usersGrid.innerHTML = "";
+
+    if (!profiles?.length) {
+      usersCount.textContent = "No users yet";
+      usersGrid.innerHTML = '<div class="users-empty">No creators have joined yet.</div>';
+      return;
+    }
+
+    usersCount.textContent = `${profiles.length} ${profiles.length === 1 ? "creator" : "creators"}`;
+    profiles.forEach(profile => {
+      const displayName = String(profile.display_name || profile.username || "Creator");
+      const username = String(profile.username || "");
+      const joined = profile.created_at
+        ? new Date(profile.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+        : "";
+      const card = document.createElement("article");
+      card.className = "user-card";
+      card.innerHTML = `
+        <div class="user-avatar">${escapeHtml(displayName.charAt(0).toUpperCase())}</div>
+        <div class="user-details">
+          <strong>${escapeHtml(displayName)}</strong>
+          <small>${escapeHtml(username)}${joined ? ` · Joined ${escapeHtml(joined)}` : ""}</small>
+        </div>`;
+      usersGrid.appendChild(card);
+    });
+  } catch (error) {
+    console.error("Could not load Supabase profiles.", error);
+    usersCount.textContent = "Could not load users";
+    usersGrid.innerHTML = '<div class="users-empty">Could not load creators from Supabase.</div>';
+  } finally {
+    refreshButton.classList.remove("loading");
+    refreshButton.disabled = false;
+  }
+}
+
+$("#refresh-users-button").addEventListener("click", loadAllProfiles);
+
 function setAuthenticated(username) {
   localStorage.setItem("toonforge-user", username);
   $("#welcome-name").textContent = username;
@@ -64,6 +112,7 @@ function setAuthenticated(username) {
   authScreen.classList.add("hidden");
   dashboard.classList.remove("hidden");
   renderProjects();
+  loadAllProfiles();
 }
 
 authToggle.addEventListener("click", () => {
@@ -1281,5 +1330,7 @@ document.addEventListener("click", event => {
 });
 
 updateAudioControls();
+setInterval(loadAllProfiles, 30000);
+loadAllProfiles();
 const rememberedUser = localStorage.getItem("toonforge-user");
 if (rememberedUser) setAuthenticated(rememberedUser);

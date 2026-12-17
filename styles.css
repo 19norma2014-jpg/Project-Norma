@@ -106,6 +106,20 @@ button { cursor: pointer; }
 .add-project-card { min-height: 210px; border: 2px dashed #dcd7ea; border-radius: 14px; background: transparent; color: var(--purple); display: grid; place-items: center; }
 .add-project-card span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--lavender); font-size: 28px; }
 .add-project-card small { display: block; margin-top: 9px; color: #777184; font-weight: 700; }
+.community-users { margin-top: 44px; }
+.users-heading { align-items: center; }
+.users-actions { display: flex; align-items: center; gap: 10px; color: #777184; font-size: 12px; }
+.refresh-users-button { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 50%; background: white; color: var(--purple); font-size: 18px; }
+.refresh-users-button.loading { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.users-grid { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 12px; }
+.user-card { min-width: 0; display: flex; align-items: center; gap: 11px; min-height: 78px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.92); padding: 12px; }
+.user-avatar { flex: 0 0 auto; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: var(--lavender); color: var(--purple); font-weight: 800; }
+.user-details { min-width: 0; }
+.user-details strong, .user-details small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-details strong { font-size: 14px; }
+.user-details small { margin-top: 4px; color: #9a96a5; }
+.users-empty { grid-column: 1 / -1; min-height: 78px; border: 1px dashed #dcd7ea; border-radius: 12px; display: grid; place-items: center; color: #777184; }
 .empty-gallery { height: 420px; display: grid; place-items: center; align-content: center; text-align: center; color: #777184; }
 .empty-icon { width: 70px; height: 70px; display: grid; place-items: center; border-radius: 22px; background: var(--lavender); color: var(--purple); font-size: 30px; }
 .empty-gallery h2 { margin: 18px 0 6px; color: var(--ink); font-family: "Fredoka"; }
@@ -236,6 +250,7 @@ button { cursor: pointer; }
   .nav-item span { display: block; width: auto; }
   .workspace { padding: 24px 16px 90px; }
   .project-grid { grid-template-columns: 1fr 1fr; }
+  .users-grid { grid-template-columns: 1fr 1fr; }
   .project-options { grid-template-columns: 1fr; }
   .project-option { height: 150px; grid-template-rows: 95px 55px; }
   .editor-body { grid-template-columns: 58px 1fr; }

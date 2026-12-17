@@ -6,6 +6,8 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
+grant select, insert on table public.profiles to anon, authenticated;
+
 drop policy if exists "Public can read profile names" on public.profiles;
 create policy "Public can read profile names"
   on public.profiles for select

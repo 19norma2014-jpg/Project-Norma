@@ -76,6 +76,19 @@
           </div>
           <div id="project-grid" class="project-grid"></div>
         </section>
+        <section class="community-users" aria-labelledby="community-users-title">
+          <div class="section-heading users-heading">
+            <div>
+              <p class="eyebrow purple">COMMUNITY</p>
+              <h2 id="community-users-title">Creators using ToonForge</h2>
+            </div>
+            <div class="users-actions">
+              <span id="users-count">Loading users...</span>
+              <button type="button" id="refresh-users-button" class="refresh-users-button" aria-label="Refresh users">↻</button>
+            </div>
+          </div>
+          <div id="users-grid" class="users-grid" aria-live="polite"></div>
+        </section>
         <div class="home-audio-controls" id="home-audio-controls" aria-label="Sound settings">
           <button type="button" id="sound-effects-toggle" aria-pressed="true">🔊 Sounds on</button>
           <button type="button" id="music-toggle" aria-pressed="false">♫ Music off</button>
